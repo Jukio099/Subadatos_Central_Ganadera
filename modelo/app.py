@@ -929,6 +929,9 @@ def tab_contacto():
 
 # ── MAIN ──────────────────────────────────────────────────────
 def main():
+    # Clear readiness first on every rerun, including loading and empty results.
+    readiness = st.empty()
+    readiness.empty()
     feria_sel = st.sidebar.selectbox(
         "🏠 Feria",
         ["Central Ganadera", "Casanare", FERIA_SUBASTAR],
@@ -1151,6 +1154,18 @@ def main():
         unsafe_allow_html=True,
     )
     tab_contacto()
+
+    # This view displays one selected source; use its actual filtered data cutoff.
+    valid_dates = pd.to_datetime(df_filtrado["fecha_subasta"], errors="coerce")
+    valid_rows = df_filtrado.loc[valid_dates.notna() & (df_filtrado["precio_final_kg"] > 0)]
+    if not valid_rows.empty:
+        cutoff = pd.to_datetime(valid_rows["fecha_subasta"]).max().date()
+        st.caption(f"Corte de los datos mostrados ({feria_sel}): {cutoff.isoformat()}")
+        readiness.markdown(
+            f'<div id="subadatos-dashboard-ready" data-status="ready" '
+            f'data-rows="{len(valid_rows)}" data-cutoff="{cutoff.isoformat()}"></div>',
+            unsafe_allow_html=True,
+        )
 
 if __name__ == "__main__":
     main()
