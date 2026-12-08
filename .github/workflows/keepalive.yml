@@ -1,40 +1,28 @@
-name: Keep-alive — SubaDatos
-
-# Hace un ping a la app cada 25 minutos para evitar que Streamlit Cloud
-# la ponga a dormir por inactividad (el timeout de inactividad es ~7 días,
-# pero el cold-start tarda 30-60s — el ping evita ese retraso para visitantes).
-#
-# Alternativa sin costo de minutos de GitHub Actions: registrar la URL
-# en https://cron-job.org (gratis, intervalo mínimo 1 min) o en
-# https://uptimerobot.com (gratis, monitoreo cada 5 min).
-
+name: Dashboard readiness — SubaDatos
 on:
   schedule:
-    # Cada 25 minutos, todos los días
-    - cron: "*/25 * * * *"
-  # Permite lanzar manualmente desde la UI de GitHub Actions
+    - cron: "17 */4 * * *"
   workflow_dispatch:
-
+permissions:
+  contents: read
+concurrency:
+  group: subadatos-dashboard-probe
+  cancel-in-progress: false
 jobs:
-  ping:
-    name: Ping app Streamlit Cloud
+  readiness:
     runs-on: ubuntu-latest
+    timeout-minutes: 8
     env:
       STREAMLIT_APP_URL: ${{ vars.STREAMLIT_APP_URL }}
+      STREAMLIT_MAX_DATA_LAG_DAYS: ${{ vars.STREAMLIT_MAX_DATA_LAG_DAYS }}
+      STREAMLIT_MANUAL_WAKE: "false"
     steps:
-      - name: Hacer ping a SubaDatos
-        run: |
-          if [ -z "$STREAMLIT_APP_URL" ]; then
-            echo "⚠️ Define la variable del repositorio STREAMLIT_APP_URL para activar el keepalive."
-            exit 0
-          fi
-
-          STATUS=$(curl -s -o /dev/null -w "%{http_code}" \
-            --max-time 30 \
-            "$STREAMLIT_APP_URL")
-          echo "HTTP status: $STATUS"
-          if [ "$STATUS" -ge 200 ] && [ "$STATUS" -lt 400 ]; then
-            echo "✅ App respondiendo correctamente."
-          else
-            echo "⚠️ App respondió con status $STATUS — puede estar iniciando."
-          fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: node --test scripts/verify-dashboard.test.cjs
+      - run: test -n "$STREAMLIT_APP_URL" || { echo "::error::STREAMLIT_APP_URL is missing"; exit 1; }
+      - run: npm install --no-save --package-lock=false playwright@1.65.0
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/verify-dashboard.cjs
